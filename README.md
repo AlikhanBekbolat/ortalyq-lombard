@@ -1,70 +1,115 @@
-# vinext-starter
+# ORTALYQ Ломбард — сайт + онлайн-аукцион
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Next.js 16 (App Router) + TypeScript + Tailwind CSS + Supabase (Postgres,
+Realtime, Storage). Два независимых раздела в одном проекте:
 
-## Prerequisites
+- `/` — существующий маркетинговый сайт ломбарда (адреса, лицензия, контакты).
+- `/auction` — публичный онлайн-аукцион для клиентов (каталог лотов, ставки,
+  личный кабинет, форма "Предложить лот").
+- `/admin` — защищённая логином админ-панель (CRUD лотов, модерация заявок,
+  статистика ставок).
 
-- Node.js `>=22.13.0`
+## Стек
 
-## Quick Start
+- Next.js App Router, Server Actions, Server Components.
+- Supabase Postgres + Row Level Security + Realtime (`postgres_changes`) +
+  Storage (бакет `lot-images`).
+- Без Supabase Auth: клиентская сторона идентифицируется по имени + телефону
+  (без пароля/SMS), админка — по собственной таблице `admins` с cookie-сессией.
+
+## Быстрый старт
 
 ```bash
 npm install
+cp .env.example .env.local   # заполнить значениями из Supabase
 npm run dev
-npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+## Переменные окружения (`.env.local`)
 
-## Included Shape
+| Переменная | Откуда взять |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API (anon/publishable key) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API (**service_role**, секретный, только сервер) |
+| `ADMIN_SESSION_SECRET` | `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` |
+| `NEXT_PUBLIC_LOMBARD_WHATSAPP` | Номер WhatsApp ломбарда для кнопки "Написать в WhatsApp" |
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+Уже создан Supabase-проект `ortalyq-lombard-auction` (см. `supabase/migrations/0001_init_auction.sql`
+для полной схемы). `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY`
+уже прописаны в `.env.local` этой сессии — **`SUPABASE_SERVICE_ROLE_KEY` нужно
+добавить вручную** (взять в дашборде Supabase), иначе не заработает админка
+и модерация.
 
-## Workspace Auth Headers
+## Схема БД
 
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
+`supabase/migrations/0001_init_auction.sql` создаёт:
 
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
+- **branches** — филиалы (имя, адрес, телефон, whatsapp).
+- **admins** — логин + хэш пароля (scrypt, см. `lib/auth/password.ts`). RLS
+  включён, политик нет — таблица доступна только через service-role клиент.
+- **lots** — лоты аукциона: `starting_price`, `current_price`, `end_time`
+  (фиксированная дата, никогда не продлевается), `status`
+  (`draft`/`pending`/`active`/`finished`), `submitted_by` (`admin`/`client`),
+  `winner_phone`/`winner_name`.
+- **lot_requests** — заявки клиентов на модерацию.
+- **bids** — история ставок.
 
-Treat the full name as optional and fall back to email when it is absent:
+### Ставки и определение победителя (важно)
 
-```tsx
-import { headers } from "next/headers";
+Прямые INSERT в `bids` заблокированы политиками RLS — единственный способ
+сделать ставку — RPC `place_bid(lot_id, name, phone, amount)`. Функция
+`SECURITY DEFINER` в одной транзакции блокирует строку лота (`SELECT ... FOR
+UPDATE`), проверяет `status = 'active'`, `end_time > now()` и
+`amount > current_price`, затем пишет ставку и поднимает `current_price`.
+Блокировка строки гарантирует корректную сериализацию одновременных ставок
+без гонок (проверено на проекте: 20+ конкурентных попыток, только валидные
+повышающие ставки проходят).
 
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
+`end_time` **никогда не меняется** — автопродления нет. Когда время истекает,
+любой визит страницы лота (или каталога) вызывает RPC
+`finalize_lot_if_expired(lot_id)`: если `status = 'active'` и `end_time <=
+now()`, лот переводится в `finished`, а победителем становится ставка с
+максимальной суммой на тот момент (`winner_phone`/`winner_name`). Функция
+идемпотентна — конкурентные вызовы безопасны.
 
-  const displayName = fullName ?? email;
-  // ...
-}
+### Realtime
+
+`lots` и `bids` добавлены в публикацию `supabase_realtime`. Клиентские
+компоненты (`components/auction/LotsGrid.tsx`,
+`components/auction/LotDetailClient.tsx`) подписываются на
+`postgres_changes` и обновляют цену/таймер/историю ставок без перезагрузки
+страницы.
+
+## Первый администратор
+
+Уже создан один админ-аккаунт (`login: admin`) — пароль был показан один раз
+в чате при настройке и нигде не сохранён в репозитории. Добавить нового
+администратора можно через SQL (значение `password_hash` — вывод
+`hashPassword()` из `lib/auth/password.ts`):
+
+```sql
+insert into admins (login, password_hash) values ('new_login', 'scrypt:...');
 ```
 
-## Useful Commands
+## Хранилище фото
 
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+Бакет Supabase Storage `lot-images` публичный на чтение, публичный на запись
+(insert) — используется и формой "Предложить лот", и админ-формой лота.
 
-## Learn More
+## Деплой (Vercel)
 
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+`vercel.json` уже настроен (`framework: nextjs`, `next build --webpack`).
+Шаги:
+
+1. Импортировать репозиторий в Vercel.
+2. Прописать переменные окружения из `.env.example` в Vercel → Settings →
+   Environment Variables (для Production и Preview).
+3. Настроить поддомен (например `auction.ortalyq.kz`) в Vercel → Settings →
+   Domains и добавить CNAME у регистратора.
+
+## Полезные команды
+
+- `npm run dev` — локальная разработка
+- `npm run build` — production-сборка (Next.js webpack)
+- `npm run lint` — ESLint

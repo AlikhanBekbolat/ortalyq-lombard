@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { normalizePhone } from "@/lib/format";
+import { safeExt } from "@/lib/safeExt";
 
 export interface SubmitLotRequestResult {
   ok: boolean;
@@ -39,8 +40,7 @@ export async function submitLotRequest(formData: FormData): Promise<SubmitLotReq
   const imageUrls: string[] = [];
 
   for (const file of files) {
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `requests/${randomUUID()}.${ext}`;
+    const path = `requests/${randomUUID()}.${safeExt(file.name)}`;
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
       .upload(path, file, { contentType: file.type || undefined });

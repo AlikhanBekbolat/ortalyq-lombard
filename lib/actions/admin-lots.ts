@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth/guard";
+import { safeExt } from "@/lib/safeExt";
 import type { LotStatus } from "@/lib/types";
 
 export interface ActionResult {
@@ -19,8 +20,7 @@ async function uploadImages(files: File[]): Promise<string[]> {
   const urls: string[] = [];
 
   for (const file of files) {
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `lots/${randomUUID()}.${ext}`;
+    const path = `lots/${randomUUID()}.${safeExt(file.name)}`;
     const { error } = await supabase.storage
       .from(BUCKET)
       .upload(path, file, { contentType: file.type || undefined });

@@ -23,18 +23,18 @@ export async function uploadImages(files: File[], prefix: string): Promise<Uploa
     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
     const path = `${prefix}/${crypto.randomUUID()}.${ext}`;
 
-    let error: { message: string } | null = null;
+    let error: { name?: string; message: string } | null = null;
     try {
       const result = await supabaseBrowser.storage
         .from(BUCKET)
         .upload(path, file, { contentType: file.type || undefined });
       error = result.error;
     } catch (e) {
-      error = { message: e instanceof Error ? e.message : String(e) };
+      error = { name: e instanceof Error ? e.name : undefined, message: e instanceof Error ? e.message : String(e) };
     }
 
     if (error) {
-      return { urls, error: `Не удалось загрузить фото: ${error.message}` };
+      return { urls, error: `Не удалось загрузить фото: [${error.name ?? "?"}] ${error.message}` };
     }
 
     const { data } = supabaseBrowser.storage.from(BUCKET).getPublicUrl(path);

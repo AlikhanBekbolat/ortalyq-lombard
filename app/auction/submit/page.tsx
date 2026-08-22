@@ -57,6 +57,11 @@ export default function SubmitLotPage() {
         </p>
       </div>
 
+      <p className="rounded-lg border border-dashed border-[var(--line)] bg-slate-50 p-2 text-xs text-[var(--ink-soft)]">
+        debug: url={process.env.NEXT_PUBLIC_SUPABASE_URL ?? "(пусто)"} | anon_len=
+        {(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").length}
+      </p>
+
       <form ref={formRef} action={handleSubmit} className="flex flex-col gap-4 rounded-xl border border-[var(--line)] bg-white p-5">
         <label className="flex flex-col gap-1 text-sm font-bold text-[var(--blue-dark)]">
           Ваше имя

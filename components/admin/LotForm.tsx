@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Branch, Lot, LotStatus } from "@/lib/types";
 import type { ActionResult } from "@/lib/actions/admin-lots";
-import { uploadImages } from "@/lib/uploadImages";
+import { compressImages } from "@/lib/compressImage";
 
 function toLocalDateTimeInput(iso: string): string {
   const d = new Date(iso);
@@ -34,20 +34,15 @@ export function LotForm({
     setError(null);
 
     const newFiles = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
-    let newUrls: string[] = [];
     if (newFiles.length > 0) {
       setIsUploading(true);
-      const result = await uploadImages(newFiles, "lots");
+      const compressed = await compressImages(newFiles);
       setIsUploading(false);
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      newUrls = result.urls;
+      formData.delete("images");
+      compressed.forEach((file) => formData.append("images", file));
     }
 
-    formData.delete("images");
-    [...existingImages, ...newUrls].forEach((url) => formData.append("image_urls", url));
+    existingImages.forEach((url) => formData.append("existing_images", url));
 
     startTransition(async () => {
       const result = await action(formData);
@@ -160,7 +155,7 @@ export function LotForm({
         disabled={isPending || isUploading}
         className="rounded-lg bg-[var(--blue-dark)] px-4 py-3 font-extrabold text-white hover:opacity-90 disabled:opacity-60"
       >
-        {isUploading ? "Загрузка фото..." : isPending ? "Сохранение..." : submitLabel}
+        {isUploading ? "Обработка фото..." : isPending ? "Сохранение..." : submitLabel}
       </button>
       {error && <p className="font-bold text-red-700">{error}</p>}
     </form>

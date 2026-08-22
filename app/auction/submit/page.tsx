@@ -2,43 +2,34 @@
 
 import { useRef, useState, useTransition } from "react";
 import { submitLotRequest } from "@/lib/actions/lot-requests";
-import { uploadImages } from "@/lib/uploadImages";
+import { compressImages } from "@/lib/compressImage";
 
 export default function SubmitLotPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
-  const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [previews, setPreviews] = useState<string[]>([]);
-  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
-  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     setPreviews(files.map((f) => URL.createObjectURL(f)));
-    setImageUrls([]);
-    setMessage(null);
-
-    if (files.length === 0) return;
-
-    setIsUploading(true);
-    const result = await uploadImages(files, "requests");
-    setIsUploading(false);
-    setImageUrls(result.urls);
-    if (result.error) {
-      setMessage({ type: "error", text: result.error });
-    }
   }
 
   function handleSubmit(formData: FormData) {
     setMessage(null);
-    imageUrls.forEach((url) => formData.append("image_urls", url));
     startTransition(async () => {
+      const files = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+      if (files.length > 0) {
+        const compressed = await compressImages(files);
+        formData.delete("images");
+        compressed.forEach((file) => formData.append("images", file));
+      }
+
       const result = await submitLotRequest(formData);
       if (result.ok) {
         setMessage({ type: "ok", text: "Спасибо! Заявка отправлена на модерацию." });
         formRef.current?.reset();
         setPreviews([]);
-        setImageUrls([]);
       } else {
         setMessage({ type: "error", text: result.error ?? "Не удалось отправить заявку." });
       }
@@ -56,11 +47,6 @@ export default function SubmitLotPage() {
           Заполните форму — мы свяжемся с вами в WhatsApp после проверки заявки.
         </p>
       </div>
-
-      <p className="rounded-lg border border-dashed border-[var(--line)] bg-slate-50 p-2 text-xs text-[var(--ink-soft)]">
-        debug: url={process.env.NEXT_PUBLIC_SUPABASE_URL ?? "(пусто)"} | anon_len=
-        {(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").length}
-      </p>
 
       <form ref={formRef} action={handleSubmit} className="flex flex-col gap-4 rounded-xl border border-[var(--line)] bg-white p-5">
         <label className="flex flex-col gap-1 text-sm font-bold text-[var(--blue-dark)]">
@@ -99,14 +85,13 @@ export default function SubmitLotPage() {
             ))}
           </div>
         )}
-        {isUploading && <p className="text-sm font-bold text-[var(--ink-soft)]">Загрузка фото...</p>}
 
         <button
           type="submit"
-          disabled={isPending || isUploading}
+          disabled={isPending}
           className="rounded-lg bg-[var(--blue-dark)] px-4 py-3 font-extrabold text-white hover:opacity-90 disabled:opacity-60"
         >
-          {isPending ? "Отправка..." : isUploading ? "Загрузка фото..." : "Отправить заявку"}
+          {isPending ? "Отправка..." : "Отправить заявку"}
         </button>
 
         {message && (

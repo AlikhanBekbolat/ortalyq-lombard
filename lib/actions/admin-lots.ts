@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/auth/guard";
@@ -9,26 +8,6 @@ import type { LotStatus } from "@/lib/types";
 export interface ActionResult {
   ok: boolean;
   error?: string;
-}
-
-const BUCKET = "lot-images";
-
-async function uploadImages(files: File[]): Promise<string[]> {
-  if (files.length === 0) return [];
-  const supabase = createAdminSupabaseClient();
-  const urls: string[] = [];
-
-  for (const file of files) {
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `lots/${randomUUID()}.${ext}`;
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type || undefined });
-    if (error) throw new Error("UPLOAD_FAILED");
-    urls.push(supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
-  }
-
-  return urls;
 }
 
 export async function createLot(formData: FormData): Promise<ActionResult> {
@@ -40,8 +19,7 @@ export async function createLot(formData: FormData): Promise<ActionResult> {
   const endTime = String(formData.get("end_time") ?? "");
   const branchId = String(formData.get("branch_id") ?? "") || null;
   const status = (String(formData.get("status") ?? "draft") as LotStatus);
-  const existingImages = formData.getAll("existing_images").map(String).filter(Boolean);
-  const newFiles = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+  const images = formData.getAll("image_urls").map(String).filter(Boolean);
 
   if (!title) return { ok: false, error: "Укажите название лота." };
   if (!Number.isFinite(startingPrice) || startingPrice <= 0) {
@@ -51,18 +29,11 @@ export async function createLot(formData: FormData): Promise<ActionResult> {
     return { ok: false, error: "Укажите дату и время окончания аукциона." };
   }
 
-  let uploaded: string[];
-  try {
-    uploaded = await uploadImages(newFiles);
-  } catch {
-    return { ok: false, error: "Не удалось загрузить фото." };
-  }
-
   const supabase = createAdminSupabaseClient();
   const { error } = await supabase.from("lots").insert({
     title,
     description,
-    images: [...existingImages, ...uploaded],
+    images,
     starting_price: startingPrice,
     current_price: startingPrice,
     end_time: new Date(endTime).toISOString(),
@@ -87,8 +58,7 @@ export async function updateLot(lotId: string, formData: FormData): Promise<Acti
   const endTime = String(formData.get("end_time") ?? "");
   const branchId = String(formData.get("branch_id") ?? "") || null;
   const status = (String(formData.get("status") ?? "draft") as LotStatus);
-  const existingImages = formData.getAll("existing_images").map(String).filter(Boolean);
-  const newFiles = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+  const images = formData.getAll("image_urls").map(String).filter(Boolean);
 
   if (!title) return { ok: false, error: "Укажите название лота." };
   if (!Number.isFinite(startingPrice) || startingPrice <= 0) {
@@ -98,20 +68,13 @@ export async function updateLot(lotId: string, formData: FormData): Promise<Acti
     return { ok: false, error: "Укажите дату и время окончания аукциона." };
   }
 
-  let uploaded: string[];
-  try {
-    uploaded = await uploadImages(newFiles);
-  } catch {
-    return { ok: false, error: "Не удалось загрузить фото." };
-  }
-
   const supabase = createAdminSupabaseClient();
   const { error } = await supabase
     .from("lots")
     .update({
       title,
       description,
-      images: [...existingImages, ...uploaded],
+      images,
       starting_price: startingPrice,
       end_time: new Date(endTime).toISOString(),
       branch_id: branchId,

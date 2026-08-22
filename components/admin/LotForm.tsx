@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Branch, Lot, LotStatus } from "@/lib/types";
 import type { ActionResult } from "@/lib/actions/admin-lots";
+import { uploadImages } from "@/lib/uploadImages";
 
 function toLocalDateTimeInput(iso: string): string {
   const d = new Date(iso);
@@ -25,12 +26,29 @@ export function LotForm({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existingImages, setExistingImages] = useState<string[]>(initialLot?.images ?? []);
 
-  function handleSubmit(formData: FormData) {
+  async function handleSubmit(formData: FormData) {
     setError(null);
-    existingImages.forEach((url) => formData.append("existing_images", url));
+
+    const newFiles = formData.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
+    let newUrls: string[] = [];
+    if (newFiles.length > 0) {
+      setIsUploading(true);
+      const result = await uploadImages(newFiles, "lots");
+      setIsUploading(false);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      newUrls = result.urls;
+    }
+
+    formData.delete("images");
+    [...existingImages, ...newUrls].forEach((url) => formData.append("image_urls", url));
+
     startTransition(async () => {
       const result = await action(formData);
       if (result && !result.ok) {
@@ -139,10 +157,10 @@ export function LotForm({
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || isUploading}
         className="rounded-lg bg-[var(--blue-dark)] px-4 py-3 font-extrabold text-white hover:opacity-90 disabled:opacity-60"
       >
-        {isPending ? "Сохранение..." : submitLabel}
+        {isUploading ? "Загрузка фото..." : isPending ? "Сохранение..." : submitLabel}
       </button>
       {error && <p className="font-bold text-red-700">{error}</p>}
     </form>

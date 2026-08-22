@@ -2,26 +2,43 @@
 
 import { useRef, useState, useTransition } from "react";
 import { submitLotRequest } from "@/lib/actions/lot-requests";
+import { uploadImages } from "@/lib/uploadImages";
 
 export default function SubmitLotPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
+  const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [previews, setPreviews] = useState<string[]>([]);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
-  function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     setPreviews(files.map((f) => URL.createObjectURL(f)));
+    setImageUrls([]);
+    setMessage(null);
+
+    if (files.length === 0) return;
+
+    setIsUploading(true);
+    const result = await uploadImages(files, "requests");
+    setIsUploading(false);
+    setImageUrls(result.urls);
+    if (result.error) {
+      setMessage({ type: "error", text: result.error });
+    }
   }
 
   function handleSubmit(formData: FormData) {
     setMessage(null);
+    imageUrls.forEach((url) => formData.append("image_urls", url));
     startTransition(async () => {
       const result = await submitLotRequest(formData);
       if (result.ok) {
         setMessage({ type: "ok", text: "Спасибо! Заявка отправлена на модерацию." });
         formRef.current?.reset();
         setPreviews([]);
+        setImageUrls([]);
       } else {
         setMessage({ type: "error", text: result.error ?? "Не удалось отправить заявку." });
       }
@@ -77,13 +94,14 @@ export default function SubmitLotPage() {
             ))}
           </div>
         )}
+        {isUploading && <p className="text-sm font-bold text-[var(--ink-soft)]">Загрузка фото...</p>}
 
         <button
           type="submit"
-          disabled={isPending}
+          disabled={isPending || isUploading}
           className="rounded-lg bg-[var(--blue-dark)] px-4 py-3 font-extrabold text-white hover:opacity-90 disabled:opacity-60"
         >
-          {isPending ? "Отправка..." : "Отправить заявку"}
+          {isPending ? "Отправка..." : isUploading ? "Загрузка фото..." : "Отправить заявку"}
         </button>
 
         {message && (

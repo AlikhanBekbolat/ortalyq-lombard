@@ -36,17 +36,28 @@ export async function submitLotRequest(formData: FormData): Promise<SubmitLotReq
     }
   }
 
-  const supabase = createServerSupabaseClient();
+  let supabase: ReturnType<typeof createServerSupabaseClient>;
+  try {
+    supabase = createServerSupabaseClient();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Не удалось подключиться к серверу." };
+  }
+
   const imageUrls: string[] = [];
 
   for (const file of files) {
     const path = `requests/${randomUUID()}.${safeExt(file.name)}`;
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type || undefined });
+    let uploadResult;
+    try {
+      uploadResult = await supabase.storage
+        .from(BUCKET)
+        .upload(path, file, { contentType: file.type || undefined });
+    } catch (e) {
+      return { ok: false, error: `Не удалось загрузить фото: ${e instanceof Error ? e.message : e}` };
+    }
 
-    if (uploadError) {
-      return { ok: false, error: `Не удалось загрузить фото: ${uploadError.message}` };
+    if (uploadResult.error) {
+      return { ok: false, error: `Не удалось загрузить фото: ${uploadResult.error.message}` };
     }
 
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);

@@ -1,10 +1,11 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { assertAsciiEnv } from "@/lib/assertAsciiEnv";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const rawAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
+if (!rawUrl || !rawAnonKey) {
   throw new Error(
     "Missing NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY env vars."
   );
@@ -15,7 +16,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
  * same public read access a browser client would have (RLS still applies).
  */
 export function createServerSupabaseClient() {
-  return createClient(supabaseUrl!, supabaseAnonKey!, {
+  const supabaseUrl = assertAsciiEnv("NEXT_PUBLIC_SUPABASE_URL", rawUrl!);
+  const supabaseAnonKey = assertAsciiEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", rawAnonKey!);
+  return createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false },
   });
 }

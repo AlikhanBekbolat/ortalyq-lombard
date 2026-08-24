@@ -100,7 +100,7 @@ export default function SubmitLotPage() {
           </p>
         )}
       </form>
-      <p className="text-center text-xs text-[var(--ink-soft)]">build 2026-08-23-3</p>
+      <p className="text-center text-xs text-[var(--ink-soft)]">build 2026-08-24-4</p>
     </div>
   );
 }

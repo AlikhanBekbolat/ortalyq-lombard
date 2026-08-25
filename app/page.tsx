@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
+import Link from "next/link";
 
 const branches = [
   {
@@ -68,6 +69,7 @@ export default function Home() {
             <a href={whatsappHref} target="_blank" rel="noreferrer">
               WhatsApp
             </a>
+            <Link href="/auction">Аукцион</Link>
           </div>
         </nav>
 

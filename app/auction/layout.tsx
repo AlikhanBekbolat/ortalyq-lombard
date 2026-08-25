@@ -8,7 +8,12 @@ export default function AuctionLayout({ children }: { children: React.ReactNode 
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide">
             <img src="/ortalyq-logo.png" alt="ORTALYQ" width={36} height={36} className="rounded-full border border-[var(--line)] object-cover" />
-            <span>ORTALYQ Аукцион</span>
+            <span className="flex flex-col leading-tight">
+              <span>ORTALYQ Аукцион</span>
+              <span className="text-[10px] font-bold normal-case tracking-normal text-[var(--ink-soft)]">
+                Торги проводятся каждый понедельник
+              </span>
+            </span>
           </Link>
           <nav className="flex flex-wrap items-center gap-2 text-sm font-bold">
             <Link href="/auction" className="rounded-lg border border-[var(--line)] px-3 py-2 hover:bg-[var(--orange-soft)]">

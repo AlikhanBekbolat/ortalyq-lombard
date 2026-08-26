@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { href: "/admin/lots", label: "Лоты" },
   { href: "/admin/requests", label: "Заявки" },
   { href: "/admin/bids", label: "Ставки" },
+  { href: "/admin/schedule", label: "Расписание" },
 ];
 
 export function AdminShell({ login, children }: { login: string; children: React.ReactNode }) {

@@ -54,3 +54,9 @@ export interface Admin {
   password_hash: string;
   created_at: string;
 }
+
+export interface AuctionScheduleDate {
+  id: string;
+  trade_date: string;
+  created_at: string;
+}
